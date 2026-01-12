@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>URL Shortener</title>
+  <style>
+    :root{--bg:#f6f8fa;--card:#ffffff;--accent:#2563eb;--muted:#6b7280}
+    *{box-sizing:border-box}
+    body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial; background:var(--bg); color:#0f172a; margin:0; padding:48px}
+    .container{max-width:760px;margin:0 auto;background:var(--card);padding:28px;border-radius:12px;box-shadow:0 6px 18px rgba(15,23,42,0.06)}
+    h1{margin:0 0 12px;font-size:20px}
+    p.lead{color:var(--muted);margin:0 0 18px}
+    form{display:flex;gap:12px;align-items:center}
+    label{display:none}
+    input[type="url"], input[type="text"]{flex:1;padding:12px 14px;border:1px solid #e6e9ee;border-radius:8px;font-size:14px}
+    button{background:var(--accent);color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:600;cursor:pointer}
+    button:active{transform:translateY(1px)}
+    .result{margin-top:18px;padding:14px;border-radius:8px;background:#fbfdff;border:1px solid #eef2ff;color:#0f172a}
+    .muted{color:var(--muted);font-size:13px}
+    a.short-link{color:var(--accent);font-weight:600}
+    @media (max-width:600px){body{padding:18px}.container{padding:18px}form{flex-direction:column;align-items:stretch}button{width:100%}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>URL Shortener</h1>
+    <p class="lead">Paste a long URL and get a short, shareable link instantly.</p>
+
+    <form id="shorten-form" action="/shorten" method="post">
+      <label for="url">URL</label>
+      <input id="url" name="url" type="url" placeholder="https://example.com/some/long/path" required />
+      <button type="submit">Shorten</button>
+    </form>
+
+    <div id="result" class="result" aria-live="polite" style="display:none"></div>
+
+    <p class="muted" style="margin-top:12px">Tip: URL must start with <code>http://</code> or <code>https://</code>.</p>
+  </div>
+
+  <script>
+    (function(){
+      const form = document.getElementById('shorten-form');
+      const result = document.getElementById('result');
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        result.style.display = 'block';
+        result.textContent = 'Processing...';
+
+        const params = new URLSearchParams(new FormData(form)).toString();
+        try {
+          const resp = await fetch(form.action, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: params
+          });
+
+          const text = await resp.text();
+
+          if (!resp.ok) {
+            // show returned HTML or fallback message
+            result.innerHTML = text || 'An error occurred';
+            return;
+          }
+
+          // Parse the returned HTML and extract the first anchor as the short link
+          const parser = new DOMParser();
+          const doc = parser.parseFromString(text, 'text/html');
+          const anchors = doc.querySelectorAll('a');
+
+          let shortHref = null;
+          for (const a of anchors) {
+            // prefer links that look like they belong to this site
+            try {
+              const url = new URL(a.href);
+              if (url.origin === window.location.origin) { shortHref = a.href; break; }
+            } catch (err) { /* ignore */ }
+          }
+          if (!shortHref && anchors.length) shortHref = anchors[0].href || anchors[0].textContent;
+
+          if (shortHref) {
+            result.innerHTML = `<strong>Short URL:</strong> <a class="short-link" href="${shortHref}" target="_blank" rel="noopener">${shortHref}</a>`;
+          } else {
+            // fallback: show whole response
+            result.innerHTML = text;
+          }
+        } catch (err) {
+          result.textContent = 'Error: ' + (err.message || 'network error');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
